@@ -1,0 +1,99 @@
+name: Build & Release
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build-arch:
+    name: Arch Linux / CachyOS (x86_64, Qt6, libssh, libcurl)
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:base-devel
+
+    steps:
+      - name: Install dependencies
+        run: |
+          pacman -Syu --noconfirm --needed \
+            git cmake ninja curl libssh libsecret openssl qt6-base
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Configure CMake
+        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build dcsftp.wfx and test suite
+        run: cmake --build build
+
+      - name: Verify exported WFX symbols
+        run: |
+          nm -D --defined-only build/dcsftp.wfx | grep " T "
+          for sym in ExtensionInitialize FsGetDefRootName FsSetDefaultParams FsGetBackgroundFlags \
+                     FsInit FsInitW FsFindFirst FsFindFirstW FsFindNext FsFindNextW FsFindClose \
+                     FsExecuteFile FsExecuteFileW FsGetFile FsGetFileW FsPutFile FsPutFileW \
+                     FsRenMovFile FsRenMovFileW FsDeleteFile FsDeleteFileW FsMkDir FsMkDirW \
+                     FsRemoveDir FsRemoveDirW FsSetTimeW FsDisconnect FsDisconnectW FsStatusInfoW \
+                     FsContentGetSupportedField FsContentGetValueW; do
+            nm -D --defined-only build/dcsftp.wfx | grep -q " T ${sym}$"
+          done
+
+      - name: Run WFX integration and E2E test suite
+        run: ctest --test-dir build --output-on-failure -V
+
+      - name: Verify headless (no-Qt6 / no-libsecret) build
+        run: |
+          cmake -B build-headless -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DENABLE_QT6_DIALOG=OFF -DENABLE_LIBSECRET=OFF
+          cmake --build build-headless
+          ctest --test-dir build-headless --output-on-failure
+
+      - name: Package release artifact
+        run: |
+          mkdir -p pkg/dc-sftp out
+          cp build/dcsftp.wfx LICENSE README.md pkg/dc-sftp/
+          pacman -Q curl libssh libsecret openssl qt6-base > pkg/dc-sftp/BUILD-INFO.txt
+          tar -czf out/dc-sftp-archlinux-x86_64-qt6.tar.gz -C pkg dc-sftp
+          cp build/dcsftp.wfx out/
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dc-sftp-archlinux-x86_64-qt6
+          path: out/
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build-arch
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: dc-sftp-archlinux-x86_64-qt6
+          path: out
+
+      - name: Create or update the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" out/* --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" out/* --repo "$GITHUB_REPOSITORY" \
+              --title "$TAG" --generate-notes --verify-tag
+          fi

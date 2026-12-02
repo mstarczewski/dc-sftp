@@ -1,0 +1,26 @@
+# Build artifacts
+build/
+build-*/
+CMakeUserPresets.json
+compile_commands.json
+*.o
+*.obj
+*.so
+*.so.*
+*.a
+*.wfx
+*.wfx64
+
+# Local config & vault files
+dcsftp.json
+dcsftp.vault
+*.tmp
+
+# Editor & IDE metadata
+.cache/
+.clangd/
+.vscode/
+.idea/
+*.swp
+*.swo
+*~

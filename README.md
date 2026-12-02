@@ -1,6 +1,18 @@
 # dc-sftp
 
+[![Build Status](https://github.com/mstarczewski/dc-sftp/actions/workflows/ci.yml/badge.svg)](https://github.com/mstarczewski/dc-sftp/actions/workflows/ci.yml)
+[![Latest Release](https://img.shields.io/github/v/release/mstarczewski/dc-sftp?include_prereleases&label=Release)](https://github.com/mstarczewski/dc-sftp/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/mstarczewski/dc-sftp/total?label=Downloads)](https://github.com/mstarczewski/dc-sftp/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+[![Linux](https://img.shields.io/badge/Linux-CachyOS%20%2F%20Arch%20(Qt6)-success?logo=linux&logoColor=white)](#installation-in-double-commander)
+[![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C?logo=cplusplus&logoColor=white)](#building-from-source)
+[![Protocols](https://img.shields.io/badge/Protocols-SFTP%20%7C%20SCP%20%7C%20FTP%20%7C%20FTPS-blue)](#features)
+[![Qt 6](https://img.shields.io/badge/Qt-6-41CD52?logo=qt&logoColor=white)](#requirements)
+
 Native C++20 **WFX (File System)** plugin for **Double Commander (Qt6)** on Linux (CachyOS / Arch Linux) providing fast, reliable **SFTP, SCP, FTP, and FTPS** with direct **panel-to-panel RAM streaming** (e.g., Proxmox LXC A ↔ LXC B without temporary disk files), **server-side remote search & quick editor**, **remote file creation**, **connection import**, and integrated **SSH terminal launching**.
+
+---
 
 ## Features
 
@@ -28,6 +40,8 @@ Native C++20 **WFX (File System)** plugin for **Double Commander (Qt6)** on Linu
   - Persistent password storage via **KWallet / Secret Service** (`libsecret-1`) with automatic **AES-256-GCM encrypted local vault (`dcsftp.vault`, `0600`)** fallback + zeroed in-RAM TTL cache.
   - Custom Double Commander columns (WDX-in-WFX): `Permissions`, `Octal Mode`, `Owner`, `Group`, `Link Target`.
 
+---
+
 ## Command Line Shortcuts (inside any remote folder)
 
 Type directly in Double Commander's bottom command line bar:
@@ -44,22 +58,50 @@ Type directly in Double Commander's bottom command line bar:
 | `help` | Print command list to Double Commander log |
 | `<other>` | Execute raw FTP command or remote SSH shell command (output in DC log) |
 
-## Requirements (CachyOS / Arch Linux)
+---
 
+## Requirements
+
+Primary target: **CachyOS / Arch Linux** with **Double Commander (Qt6)** (`x86_64-Linux-qt6`). Other Linux distributions work by building from source.
+
+### CachyOS / Arch Linux / EndeavourOS / Manjaro
 ```bash
 sudo pacman -S --needed base-devel cmake ninja curl libssh libsecret openssl qt6-base
 ```
 
-## Building & Testing
+> `qt6-base` and `libsecret` are optional (pass `-DENABLE_QT6_DIALOG=OFF` and/or `-DENABLE_LIBSECRET=OFF` to build without them).
+
+---
+
+## Building from Source
 
 ```bash
+git clone https://github.com/mstarczewski/dc-sftp.git
+cd dc-sftp
 cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ctest --test-dir build --output-on-failure -V
 ```
 
-Install to your user Double Commander WFX directory (`~/.local/lib/doublecmd/wfx/dcsftp.wfx`):
+The compiled plugin is created at `build/dcsftp.wfx`.
 
+Optional install to user directory (`~/.local/lib/doublecmd/wfx/dcsftp.wfx`):
 ```bash
 cmake --install build
 ```
+
+---
+
+## Installation in Double Commander
+
+1. Download `dcsftp.wfx` from the [latest release](https://github.com/mstarczewski/dc-sftp/releases/latest) or build from source.
+2. Open **Configuration → Options → Plugins → Plugins WFX (File systems)**.
+3. Click **Add** and select `build/dcsftp.wfx` (or `~/.local/lib/doublecmd/wfx/dcsftp.wfx`).
+4. Open **Network (`\\\`) → `dc-sftp`** in either panel to add connections (`<New connection>`), import existing sites (`<Import connections>`), or browse `~/.ssh/config` hosts under `_ssh_config`.
+5. Restart Double Commander if replacing an already-loaded plugin binary.
+
+---
+
+## License
+
+Licensed under the [MIT License](LICENSE).

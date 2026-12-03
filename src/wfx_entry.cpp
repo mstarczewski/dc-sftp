@@ -1015,6 +1015,9 @@ bool mkDirImpl(const std::string& path) {
         SiteConfig::instance().save();
         return true;
     }
+    if (resolved.kind == ResolvedPath::Kind::SiteRoot) {
+        return true; // Site root directory already exists (DC calls FsMkDirW during recursive copy)
+    }
     if (resolved.kind != ResolvedPath::Kind::RemotePath) return false;
     if (isRemoteToolsOrChild(resolved.remotePath)) {
         return true; // Harmless no-op so recursive folder deletion (F8) succeeds cleanly

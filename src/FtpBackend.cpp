@@ -594,7 +594,41 @@ OpResult FtpBackend::removeFile(const std::string& remotePath) {
 }
 
 OpResult FtpBackend::makeDir(const std::string& remotePath) {
-    return runQuoteCommands({"MKD " + toServerCharset(remotePath)});
+    const std::string norm = utf::normalizeWfxPath(remotePath);
+    if (norm.empty() || norm == "/") {
+        return OpResult::success();
+    }
+    auto res = runQuoteCommands({"MKD " + toServerCharset(norm)});
+    if (res.ok()) return res;
+    if (res.status == OpStatus::AuthFailed ||
+        res.status == OpStatus::ConnectionError ||
+        res.status == OpStatus::Aborted) {
+        return res;
+    }
+
+    // Double Commander calls FsMkDirW unconditionally when copying/merging directories:
+    // treat already-existing directory as success.
+    RemoteEntry existing;
+    if (stat(norm, existing).ok() && existing.isDir) {
+        return OpResult::success();
+    }
+
+    // Create missing parent directories iteratively if needed
+    const std::string parent = utf::parentRemotePath(norm);
+    if (parent != "/" && parent != norm) {
+        RemoteEntry parentInfo;
+        if (!stat(parent, parentInfo).ok()) {
+            if (makeDir(parent).ok()) {
+                auto retry = runQuoteCommands({"MKD " + toServerCharset(norm)});
+                if (retry.ok()) return retry;
+                if (stat(norm, existing).ok() && existing.isDir) {
+                    return OpResult::success();
+                }
+                return retry;
+            }
+        }
+    }
+    return res;
 }
 
 OpResult FtpBackend::removeDir(const std::string& remotePath) {

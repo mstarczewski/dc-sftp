@@ -788,9 +788,13 @@ void testWfxPluginEndToEnd(const std::string& pluginPath) {
         CHECK(got == payload);
     }
 
-    // 6) Same-server rename, mkdir, touch via FsExecuteFileW, delete, rmdir
+    // 6) Same-server rename, mkdir (idempotent on existing dirs & SiteRoot), touch via FsExecuteFileW, delete, rmdir
     {
+        auto siteRoot = toW("\\Proxmox\\LXC-B");
+        CHECK(fnMkDirW(siteRoot.data()) != 0);
         auto d = toW("\\Proxmox\\LXC-B\\sub");
+        CHECK(fnMkDirW(d.data()) != 0);
+        // Re-creating an existing directory must succeed cleanly (DC calls FsMkDirW on F5 folder merge)
         CHECK(fnMkDirW(d.data()) != 0);
         auto touchDir = toW("\\Proxmox\\LXC-B\\sub");
         auto touchVerb = toW("quote touch hello.txt");

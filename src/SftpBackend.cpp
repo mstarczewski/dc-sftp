@@ -1190,6 +1190,9 @@ OpResult SftpBackend::removeFile(const std::string& remotePath) {
 OpResult SftpBackend::makeDir(const std::string& remotePath) {
     if (auto c = ensureConnected(); !c.ok()) return c;
     const std::string serverPath = resolveServerPath(remotePath);
+    if (serverPath.empty() || serverPath == "/") {
+        return OpResult::success();
+    }
     if (useScpMode_) {
         std::string out, err;
         int rc = -1;
@@ -1197,9 +1200,55 @@ OpResult SftpBackend::makeDir(const std::string& remotePath) {
         if (!r.ok()) return r;
         return rc == 0 ? OpResult::success() : OpResult::fail(OpStatus::WriteError, err);
     }
-    return sftp_mkdir(sftp_, serverPath.c_str(), 0755) == 0
-        ? OpResult::success()
-        : mapSftpError("sftp_mkdir '" + serverPath + "'");
+
+    auto isExistingDir = [&](const std::string& p) -> bool {
+        if (sftp_attributes st = sftp_stat(sftp_, p.c_str())) {
+            bool dir = (st->type == SSH_FILEXFER_TYPE_DIRECTORY) || S_ISDIR(st->permissions);
+            sftp_attributes_free(st);
+            return dir;
+        }
+        return false;
+    };
+
+    auto mkdirOne = [&](const std::string& p, int& sftpErrOut) -> bool {
+        sftpErrOut = SSH_FX_OK;
+        if (sftp_mkdir(sftp_, p.c_str(), 0755) == 0) {
+            return true;
+        }
+        sftpErrOut = sftp_get_error(sftp_);
+        // SFTP servers return SSH_FX_FILE_ALREADY_EXISTS (11) or SSH_FX_FAILURE (4) when
+        // copying/merging into an existing directory (Double Commander calls FsMkDirW unconditionally).
+        if ((sftpErrOut == SSH_FX_FILE_ALREADY_EXISTS || sftpErrOut == SSH_FX_FAILURE) &&
+            isExistingDir(p)) {
+            return true;
+        }
+        return false;
+    };
+
+    int err = SSH_FX_OK;
+    if (mkdirOne(serverPath, err)) {
+        return OpResult::success();
+    }
+
+    // If parent directories don't exist yet, create them iteratively (like `mkdir -p`)
+    if (err == SSH_FX_NO_SUCH_FILE || err == SSH_FX_NO_SUCH_PATH) {
+        size_t pos = 1;
+        while (pos < serverPath.size()) {
+            size_t slash = serverPath.find('/', pos);
+            std::string sub = (slash == std::string::npos) ? serverPath : serverPath.substr(0, slash);
+            if (!sub.empty() && !isExistingDir(sub)) {
+                int subErr = SSH_FX_OK;
+                if (!mkdirOne(sub, subErr)) {
+                    return mapSftpError("sftp_mkdir '" + sub + "'");
+                }
+            }
+            if (slash == std::string::npos) break;
+            pos = slash + 1;
+        }
+        return OpResult::success();
+    }
+
+    return mapSftpError("sftp_mkdir '" + serverPath + "'");
 }
 
 OpResult SftpBackend::removeDir(const std::string& remotePath) {
